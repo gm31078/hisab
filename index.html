@@ -610,6 +610,8 @@ function viewDash(){
     + '</div></div>'
     + '</div></div>';
 
+  h += creditCard();
+
   h += '<div class="grid2">'
      + statCard(t("todayIncome"), money(tIn), "pos")
      + statCard(t("todayExpense"), money(tOut), "neg")
@@ -1610,6 +1612,7 @@ function savePartyEntry(pid, kind){
 }
 function deletePartyEntry(id){
   const e = byId(S.partyEntries, id);
+  if(e && isInvoice(e)){ deleteInvoice(e.id); return; }
   if(!e || !confirm(t("confirmDelete"))) return;
   const now = new Date().toISOString();
   e.deleted = 1; e.updatedAt = now; e.dirty = 1;
@@ -1626,6 +1629,200 @@ function whatsappRemind(pid){
     ? "আসসালামু আলাইকুম " + p.name + ", আপনার কাছে বাকি " + money(bal) + "। অনুগ্রহ করে পরিশোধ করুন। ধন্যবাদ — " + S.settings.biz
     : "Hello " + p.name + ", your due is " + money(bal) + ". Please clear it. Thank you — " + S.settings.biz;
   window.open("https://wa.me/" + digits + "?text=" + encodeURIComponent(msg), "_blank");
+}
+
+/* ---------------- বাকিতে বিক্রয় (Credit Sales) ---------------- */
+const L2 = (bn,en) => S.settings.lang === "bn" ? bn : en;
+const r2 = n => Math.round(n*100)/100;
+const isInvoice = e => !e.deleted && e.kind === "due" && !!e.invoiceId && e.invoiceId === e.id;
+
+// ইনভয়েস অনুযায়ী পরিশোধ; ইনভয়েস ছাড়া জমা পুরোনো বাকি থেকে আগে কাটে
+function invoiceList(){
+  const out = [];
+  liveParties().filter(p=>p.type === "customer").forEach(p=>{
+    const es = liveEntries().filter(e=>e.partyId === p.id);
+    const open = num(p.opening);
+    let pool = Math.max(-open, 0);
+    const debts = es.filter(e=>e.kind === "due")
+      .sort((a,b)=> (a.date+a.createdAt).localeCompare(b.date+b.createdAt))
+      .map(e=>({ e, left:num(e.amount) }));
+    if(open > 0) debts.unshift({ e:null, left:open });
+    es.filter(e=>e.kind !== "due").forEach(s=>{
+      const d = s.invoiceId && debts.find(x=>x.e && x.e.id === s.invoiceId);
+      let amt = num(s.amount);
+      if(d){ const use = Math.min(amt, d.left); d.left -= use; amt -= use; }
+      pool += amt;
+    });
+    debts.forEach(d=>{
+      const use = Math.min(pool, d.left); d.left -= use; pool -= use;
+      if(d.e && isInvoice(d.e)){
+        const total = num(d.e.amount), due = r2(d.left);
+        out.push({ id:d.e.id, e:d.e, p, total, due, paid:r2(total-due) });
+      }
+    });
+  });
+  return out.sort((a,b)=> (b.e.date+b.e.createdAt).localeCompare(a.e.date+a.e.createdAt));
+}
+const invoiceById = id => invoiceList().find(x=>x.id === id);
+const invoiceItems = id => liveMoves().filter(m=>m.txnId === id);
+
+function invoiceRow(v){
+  return '<button class="item" onclick="App.openReceipt(\''+v.id+'\')"><div class="i-main"><div class="i-t">'+esc(v.p.name)+'</div>'
+    + '<div class="i-s">'+esc(v.id+" · "+fmtDate(v.e.date))+'</div></div>'
+    + '<span class="pill '+(v.due > 0 ? "out" : "in")+'">'+(v.due > 0 ? "DUE "+esc(money(v.due)) : "PAID")+'</span></button>';
+}
+function creditCard(){
+  const due = invoiceList().filter(v=>v.due > 0);
+  return '<div class="card"><div class="row between"><div class="h">'+L2("মোট পাওনা (Due)","Total due")+'</div><b class="neg">'+esc(money(dueTotals().recv))+'</b></div>'
+    + due.slice(0,5).map(invoiceRow).join("")
+    + '<div class="btnrow" style="margin-top:8px"><button class="btn" onclick="App.openCredit()">+ '+L2("বাকিতে বিক্রয়","Credit sale")+'</button>'
+    + '<button class="btn ghost" onclick="App.openInvoices()">'+L2("সব রিসিট","All receipts")+'</button></div></div>';
+}
+function openInvoices(){
+  openSheet(L2("সব রিসিট","All receipts"), invoiceList().map(invoiceRow).join("") || '<div class="mini">'+L2("কোনো রিসিট নেই","No receipts")+'</div>',
+    '<div class="btnrow"><button class="btn ghost" onclick="App.closeSheet()">'+t("cancel")+'</button></div>');
+}
+const methodOptions = () => ["cash","bkash","bank","other"].map(m=>'<option value="'+m+'">'+t(m)+'</option>').join("");
+const field = (label, html) => '<div class="field"><label>'+label+'</label>'+html+'</div>';
+
+function creditRow(){
+  return '<div class="card cr-row" style="box-shadow:none;background:#f8fafc;margin-bottom:8px">'
+    + field(L2("পণ্য","Product"), '<select class="cr-p" onchange="App.creditPick(this)"><option value="">—</option>'
+      + liveProducts().map(p=>'<option value="'+p.id+'">'+esc(p.name)+' ('+nf(qtyOf(p.id))+' '+esc(p.unit||"")+')</option>').join("")+'</select>')
+    + '<div class="grid2">' + field(t("qty"), '<input class="cr-q" inputmode="decimal" oninput="App.creditTotal()">')
+    + field(L2("দর","Rate"), '<input class="cr-r" inputmode="decimal" oninput="App.creditTotal()">') + '</div></div>';
+}
+function openCredit(){
+  if(!liveProducts().length){ toast(L2("আগে পণ্য যোগ করুন","Add a product first")); return; }
+  const body = field(L2("ক্রেতা","Customer"), '<select id="crParty"><option value="">+ '+L2("নতুন ক্রেতা","New customer")+'</option>'
+      + liveParties().filter(p=>p.type === "customer").map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join("")+'</select>')
+    + '<div class="grid2">' + field(L2("নতুন ক্রেতার নাম","New name"), '<input id="crName">') + field(L2("মোবাইল","Phone"), '<input id="crPhone" inputmode="tel">') + '</div>'
+    + '<div id="crRows">'+creditRow()+'</div>'
+    + '<button class="linkbtn" onclick="App.creditAdd()">+ '+L2("আরও পণ্য","Add item")+'</button>'
+    + '<div class="row between" style="margin:10px 0"><b>'+L2("মোট","Total")+'</b><b id="crTotal">'+esc(money(0))+'</b></div>'
+    + '<div class="grid2">' + field(L2("এখন জমা","Paid now"), '<input id="crPaid" inputmode="decimal" placeholder="0">') + field(t("method"), '<select id="crMethod">'+methodOptions()+'</select>') + '</div>'
+    + field(t("date"), '<input type="date" id="crDate" value="'+todayISO()+'">');
+  openSheet(L2("বাকিতে বিক্রয়","Credit sale"), body, '<div class="btnrow" style="margin-top:12px"><button class="btn ghost" onclick="App.closeSheet()">'+t("cancel")+'</button><button class="btn" onclick="App.saveCredit()">'+t("save")+'</button></div>');
+}
+function creditAdd(){ $("#crRows").insertAdjacentHTML("beforeend", creditRow()); }
+function creditPick(sel){
+  const p = byId(S.products, sel.value);
+  sel.closest(".cr-row").querySelector(".cr-r").value = p ? num(p.price) || "" : "";
+  creditTotal();
+}
+function creditItems(){
+  return Array.from(document.querySelectorAll(".cr-row")).map(r=>({ productId:r.querySelector(".cr-p").value,
+    qty:num(r.querySelector(".cr-q").value), rate:num(r.querySelector(".cr-r").value) })).filter(i=>i.productId);
+}
+function creditTotal(){ $("#crTotal").textContent = money(creditItems().reduce((a,i)=>a+r2(i.qty*i.rate),0)); }
+
+// বাকি পরিশোধ: ক্যাশ আয় + পার্টি লেজার
+function addPayment(p, invId, amount, date, method){
+  const now = new Date().toISOString();
+  const txn = { id:uid(), type:"income", dir:"", amount, date, method, category:t("dueRecvCat"),
+    note:p.name+" · "+invId, partyId:p.id, createdAt:now, updatedAt:now, dirty:1, deleted:0 };
+  S.txns.push(txn);
+  S.partyEntries.push({ id:uid(), partyId:p.id, kind:"settle", amount, date, method, note:invId,
+    txnId:txn.id, invoiceId:invId, createdAt:now, updatedAt:now, dirty:1, deleted:0 });
+}
+function saveCredit(){
+  const items = creditItems();
+  if(!items.length || items.some(i=>i.qty <= 0 || i.rate <= 0)){ toast(t("required")); return; }
+  const need = {};
+  items.forEach(i=> need[i.productId] = (need[i.productId]||0) + i.qty);
+  for(const pid in need){
+    if(need[pid] > qtyOf(pid)){ toast("⛔ "+t("notEnough")+": "+byId(S.products,pid).name); return; }
+  }
+  const total = r2(items.reduce((a,i)=>a+r2(i.qty*i.rate),0));
+  const paid = num($("#crPaid").value);
+  if(paid < 0 || paid > total){ toast(L2("জমা মোটের বেশি হতে পারবে না","Paid cannot exceed total")); return; }
+  const now = new Date().toISOString();
+  let p = byId(S.parties, $("#crParty").value);
+  if(!p){
+    const name = $("#crName").value.trim();
+    if(!name){ toast(t("required")); return; }
+    p = { id:uid(), name, type:"customer", phone:$("#crPhone").value.trim(), address:"", opening:0, createdAt:now, updatedAt:now, dirty:1, deleted:0 };
+    S.parties.push(p);
+  }
+  const date = $("#crDate").value || todayISO(), method = $("#crMethod").value;
+  const id = "INV-"+date.replace(/-/g,"")+"-"+uid().slice(-4).toUpperCase();
+  S.partyEntries.push({ id, partyId:p.id, kind:"due", amount:total, date, method:"", note:id, txnId:id, invoiceId:id, createdAt:now, updatedAt:now, dirty:1, deleted:0 });
+  items.forEach(i=> S.moves.push({ id:uid(), productId:i.productId, type:"out", qty:i.qty, rate:i.rate, date, note:id, txnId:id, createdAt:now, updatedAt:now, dirty:1, deleted:0 }));
+  if(paid > 0) addPayment(p, id, paid, date, method);
+  persist(); render(); autoSync(); toast(t("saved")); openReceipt(id);
+}
+function payInvoice(id){
+  const v = invoiceById(id); if(!v) return;
+  const amount = r2(num($("#rcPay").value));
+  if(amount <= 0 || amount > v.due){ toast(L2("সঠিক পরিমাণ দিন","Enter a valid amount")); return; }
+  addPayment(v.p, id, amount, todayISO(), $("#rcMethod").value);
+  persist(); render(); autoSync(); toast(t("saved")); openReceipt(id);
+}
+function deleteInvoice(id){
+  if(!confirm(L2("রিসিট, এর জমা ও স্টক এন্ট্রি মুছবেন?","Delete receipt, its payments and stock entries?"))) return;
+  const now = new Date().toISOString();
+  const kill = r=>{ r.deleted = 1; r.updatedAt = now; r.dirty = 1; };
+  liveEntries().filter(e=>e.invoiceId === id).forEach(e=>{
+    if(e.kind === "settle"){ const x = byId(S.txns, e.txnId); if(x) kill(x); }
+    kill(e);
+  });
+  invoiceItems(id).forEach(kill);
+  persist(); closeSheet(); render(); autoSync(); toast(t("deleted"));
+}
+
+/* ---------- রিসিট (ছবি + PAID/DUE সিল) ---------- */
+let receiptFile = null;
+function receiptLines(v){
+  return [S.settings.biz, "Receipt: "+v.id, "Date: "+fmtDate(v.e.date), "Customer: "+v.p.name, ""]
+    .concat(invoiceItems(v.id).map(m=>{ const p = byId(S.products, m.productId);
+      return (p ? p.name : "?")+"  "+nf(m.qty)+" × "+nf(m.rate)+" = "+money(r2(num(m.qty)*num(m.rate))); }))
+    .concat(["", "Total: "+money(v.total), "Paid: "+money(v.paid), "Due: "+money(v.due), "Status: "+(v.due > 0 ? "DUE" : "PAID")]);
+}
+function drawReceipt(v){
+  const lines = receiptLines(v), c = document.createElement("canvas");
+  c.width = 720; c.height = 230 + lines.length*42;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height);
+  g.fillStyle = "#111";
+  lines.forEach((s,i)=>{ g.font = (i ? "26px" : "bold 36px")+" sans-serif"; g.fillText(s, 40, 60+i*42, 640); });
+  g.translate(520, c.height-100); g.rotate(-0.25);
+  g.strokeStyle = g.fillStyle = v.due > 0 ? "#dc2626" : "#16a34a";
+  g.lineWidth = 7; g.strokeRect(-110,-48,220,96);
+  g.font = "bold 62px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(v.due > 0 ? "DUE" : "PAID", 0, 4);
+  return c;
+}
+function openReceipt(id){
+  const v = invoiceById(id); if(!v) return;
+  const c = drawReceipt(v);
+  receiptFile = null;
+  c.toBlob(b=>{ if(b) receiptFile = new File([b], v.id+".png", {type:"image/png"}); });
+  const btn = (fn,label) => '<button class="btn ghost" onclick="App.'+fn+'(\''+id+'\')">'+label+'</button>';
+  let body = '<img alt="receipt" src="'+c.toDataURL()+'" style="width:100%;border:1px solid #ddd;border-radius:8px">'
+    + '<div class="btnrow" style="margin-top:8px">'+btn("shareReceipt","📤 Share")+btn("waReceipt","WhatsApp")+btn("mailReceipt","Email")+'</div>';
+  if(v.due > 0) body += '<div class="grid2" style="margin-top:12px">' + field(L2("বাকি পরিশোধ","Payment"), '<input id="rcPay" inputmode="decimal" value="'+v.due+'">')
+    + field(t("method"), '<select id="rcMethod">'+methodOptions()+'</select>') + '</div><button class="btn" style="width:100%" onclick="App.payInvoice(\''+id+'\')">'+L2("জমা নিন","Receive payment")+'</button>';
+  body += '<button class="linkbtn" style="margin-top:12px" onclick="App.deleteInvoice(\''+id+'\')">🗑 '+L2("রিসিট মুছুন","Delete receipt")+'</button>';
+  openSheet(v.id, body, '<div class="btnrow"><button class="btn ghost" onclick="App.closeSheet()">'+L2("বন্ধ","Close")+'</button></div>');
+}
+async function shareReceipt(id){
+  const v = invoiceById(id); if(!v || !receiptFile) return;
+  if(navigator.canShare && navigator.canShare({files:[receiptFile]})){
+    try{ await navigator.share({ files:[receiptFile], title:v.id }); }catch(e){}
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(receiptFile); a.download = receiptFile.name; a.click();
+}
+function waReceipt(id){
+  const v = invoiceById(id); if(!v) return;
+  let d = (v.p.phone||"").replace(/\D/g,"");
+  if(d.length === 11 && d.charAt(0) === "0") d = "88"+d;
+  window.open("https://wa.me/"+d+"?text="+encodeURIComponent(receiptLines(v).join("\n")), "_blank");
+}
+function mailReceipt(id){
+  const v = invoiceById(id); if(!v) return;
+  location.href = "mailto:?subject="+encodeURIComponent("Receipt "+v.id)+"&body="+encodeURIComponent(receiptLines(v).join("\n"));
 }
 
 /* ---------------- CSV / backup ---------------- */
@@ -1848,7 +2045,8 @@ if(S.settings.url && navigator.onLine) setTimeout(()=> syncNow(true), 1200);
 
 window.App = {
   openTxn, pickType, pickDir, autoPickOwner, saveTxn, deleteTxn, openProduct, saveProduct, deleteProduct,
-  openMove, pickMove, saveMove, closeSheet, closeIfMask, syncNow, fullSync, setSetting,
+  openMove, pickMove, saveMove, openCredit, openInvoices, openReceipt, creditAdd, creditPick, creditTotal, saveCredit, payInvoice, deleteInvoice, shareReceipt, waReceipt, mailReceipt,
+  closeSheet, closeIfMask, syncNow, fullSync, setSetting,
   setTxnFilter, setTxnType, setRange, quickRange, go, searchStock, clearAll,
   exportTxnCsv, exportStockCsv, exportPartyCsv, backup, restore, install, testConn,
   openParty, pickPartyType, saveParty, deleteParty, openPartyEntry, savePartyEntry,
