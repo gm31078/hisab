@@ -1031,6 +1031,7 @@ function viewSettings(){
     + '<div class="btnrow"><button class="btn" onclick="App.syncNow(false)">⟳ '+t("syncNow")+'</button>'
     + '<button class="btn ghost" style="flex:0 0 auto;padding:12px" onclick="App.testConn()" title="'+esc(t("testConn"))+'">🩺</button>'
     + '</div>'
+    + '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="App.fullSync()">⇪ সব ডাটা আবার পাঠান (Full Sync)</button>'
     + '<button class="linkbtn" onclick="App.testConn()">🩺 '+t("testConn")+'</button></div>';
 
   h += '<details class="help" style="margin-bottom:12px"><summary>'+t("setup")+'</summary><ol>'
@@ -1698,6 +1699,8 @@ async function syncNow(silent){
     parties: S.parties.filter(x=>x.dirty),
     partyEntries: S.partyEntries.filter(x=>x.dirty)
   };
+  // পাঠানোর মুহূর্তের updatedAt মনে রাখি
+  const sent = [].concat(...Object.values(push)).map(r=>[r, r.updatedAt]);
   try{
     const res = await fetch(url, {
       method:"POST",
@@ -1707,7 +1710,8 @@ async function syncNow(silent){
     const data = await res.json();
     if(!data || !data.ok) throw new Error((data && data.error) || "server error");
     // mark pushed rows clean
-    ["txns","products","moves","parties","partyEntries"].forEach(k=> (push[k]||[]).forEach(r=>{ r.dirty = 0; }));
+    // সিঙ্ক চলাকালীন বদলানো রেকর্ড অপেক্ষমাণই থাকবে
+    sent.forEach(([r, at])=>{ if(r.updatedAt === at) r.dirty = 0; });
     // merge remote
     mergeCollection("txns", data.data && data.data.txns);
     mergeCollection("products", data.data && data.data.products);
@@ -1717,6 +1721,11 @@ async function syncNow(silent){
     S.lastSync = new Date().toISOString();
     persist(); render();
     if(!silent) toast(t("syncDone"));
+    // পাঠানো রেকর্ডের মধ্যে কয়টি শিটে পাওয়া গেল না
+    return Object.keys(push).reduce((n,k)=>{
+      const ids = new Set(((data.data && data.data[k]) || []).map(r=>String(r.id)));
+      return n + push[k].filter(r=>!ids.has(String(r.id))).length;
+    }, 0);
   }catch(err){
     if(!silent){
       toast(t("syncErr") + ": " + (err.message||err));
@@ -1726,6 +1735,20 @@ async function syncNow(silent){
   }finally{
     syncing = false;
   }
+}
+// ফোনের সব পুরোনো ডাটা আবার শিটে পাঠায়
+async function fullSync(){
+  if(!(S.settings.url||"").trim()){ toast(t("needUrl")); return; }
+  if(syncing){ toast(t("syncing")); return; }
+  let total = 0;
+  ["txns","products","moves","parties","partyEntries"].forEach(k=> S[k].forEach(r=>{
+    if(!r.id) r.id = uid();
+    r.dirty = 1; total++;
+  }));
+  persist();
+  const missing = await syncNow(false);
+  if(missing === undefined) return; // ব্যর্থ হলে অপেক্ষমাণ থাকবে
+  alert("ফোনে মোট রেকর্ড: " + total + "\nশিটে পাওয়া যায়নি: " + missing);
 }
 function mergeCollection(key, remote){
   if(!Array.isArray(remote)) return;
@@ -1825,7 +1848,7 @@ if(S.settings.url && navigator.onLine) setTimeout(()=> syncNow(true), 1200);
 
 window.App = {
   openTxn, pickType, pickDir, autoPickOwner, saveTxn, deleteTxn, openProduct, saveProduct, deleteProduct,
-  openMove, pickMove, saveMove, closeSheet, closeIfMask, syncNow, setSetting,
+  openMove, pickMove, saveMove, closeSheet, closeIfMask, syncNow, fullSync, setSetting,
   setTxnFilter, setTxnType, setRange, quickRange, go, searchStock, clearAll,
   exportTxnCsv, exportStockCsv, exportPartyCsv, backup, restore, install, testConn,
   openParty, pickPartyType, saveParty, deleteParty, openPartyEntry, savePartyEntry,
