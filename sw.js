@@ -1,5 +1,5 @@
 /* হিসাব ও স্টক — service worker (offline cache) */
-const CACHE = "hisab-stock-v7";
+const CACHE = "hisab-stock-v8";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {

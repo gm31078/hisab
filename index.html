@@ -63,6 +63,7 @@ a{color:var(--brand)}
 .ico.in{background:var(--in-soft);color:var(--in)}
 .ico.out{background:var(--out-soft);color:var(--out)}
 .ico.n{background:#eef2f7;color:#475569}
+.ico.cap{background:var(--brand-soft);color:var(--brand-dark)}
 .i-main{flex:1;min-width:0}
 .i-t{font-weight:600;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .i-s{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -163,8 +164,8 @@ code{background:#eef2f7;padding:1px 5px;border-radius:5px;font-size:13.5px;word-
    ========================================================= */
 
 const LS_KEY = "shopbook_v1";
-const APP_VERSION = "1.6.0";
-const BUILD = "v1.6 · 2026-12-29";   // ফোনে কোন ভার্সন চলছে বুঝতে এই ট্যাগ দেখুন
+const APP_VERSION = "1.7.0";
+const BUILD = "v1.7 · 2026-12-29";   // ফোনে কোন ভার্সন চলছে বুঝতে এই ট্যাগ দেখুন
 
 /* ---------------- i18n ---------------- */
 const I18N = {
@@ -235,7 +236,11 @@ const I18N = {
     autoCalc:"স্বয়ংক্রিয় হিসাব", receipt:"গ্রহণ", payment:"পরিশোধ",
     productForSale:"পণ্য (বিক্রয় — স্টক থেকে বাদ যাবে)", productForBuy:"পণ্য (ক্রয় — স্টকে যোগ হবে)",
     available:"স্টকে আছে", noStock:"স্টক নেই", notEnough:"স্টক যথেষ্ট নেই", saleQty:"পরিমাণ (বিক্রি)",
-    buyQty:"পরিমাণ (ক্রয়)", salesCategory:"বিক্রয়", purchaseCategory:"পণ্য ক্রয়", productUnit:"একক", catHint:"নতুন নাম টাইপ করলেও ক্যাটাগরি সেভ হয়ে যাবে", balanceSheetHelp:"সম্পদ = দায় + মালিকের তহবিল", partyWise:"পার্টি অনুযায়ী ব্যালেন্স",
+    buyQty:"পরিমাণ (ক্রয়)", salesCategory:"বিক্রয়", purchaseCategory:"পণ্য ক্রয়", productUnit:"একক",
+    capital:"মূলধন", capitalIn:"মূলধন জমা", drawings:"উত্তোলন", owner:"মালিক",
+    capitalNet:"মোট মূলধন", retained:"সঞ্চিত লাভ/ক্ষতি",
+    adjustLine:"স্টক ও বাকির সমন্বয়", capitalHelp:"মালিকের নিজের টাকা ব্যবসায় ঢুকলে = মূলধন জমা · ব্যক্তিগত খরচে তুলে নিলে = উত্তোলন। এটি আয় বা খরচ হিসেবে ধরা হবে না।",
+    capitalTotal:"মোট মূলধন", catHint:"নতুন নাম টাইপ করলেও ক্যাটাগরি সেভ হয়ে যাবে", balanceSheetHelp:"সম্পদ = দায় + মালিকের তহবিল", partyWise:"পার্টি অনুযায়ী ব্যালেন্স",
     netProfitAsOf:"এই তারিখ পর্যন্ত নিট লাভ", tapDel:"মুছতে যেকোনো এন্ট্রিতে ট্যাপ করুন", openingHelp:"এই অ্যাপে হিসাব শুরুর আগের বাকি লিখুন (না থাকলে ০)",
   },
   en: {
@@ -305,7 +310,11 @@ const I18N = {
     autoCalc:"auto calculated", receipt:"Receipt", payment:"Payment",
     productForSale:"Product (sale — deducted from stock)", productForBuy:"Product (purchase — added to stock)",
     available:"In stock", noStock:"Out of stock", notEnough:"Not enough stock", saleQty:"Quantity sold",
-    buyQty:"Quantity bought", salesCategory:"Sales", purchaseCategory:"Purchase", productUnit:"Unit", catHint:"Typing a new name also saves it as a category", balanceSheetHelp:"Assets = Liabilities + Equity", partyWise:"Balance by party",
+    buyQty:"Quantity bought", salesCategory:"Sales", purchaseCategory:"Purchase", productUnit:"Unit",
+    capital:"Capital", capitalIn:"Capital in", drawings:"Drawings", owner:"Owner",
+    capitalNet:"Total capital", retained:"Retained profit/loss",
+    adjustLine:"Stock & dues adjustment", capitalHelp:"Money the owner puts into the business = Capital in · money taken out for personal use = Drawings. Neither counts as income or expense.",
+    capitalTotal:"Total capital", catHint:"Typing a new name also saves it as a category", balanceSheetHelp:"Assets = Liabilities + Equity", partyWise:"Balance by party",
     netProfitAsOf:"Net profit up to date", tapDel:"Tap an entry to delete it", openingHelp:"Balance carried over before you started using this app (0 if none)",
   }
 };
@@ -313,7 +322,8 @@ const I18N = {
 /* ---------------- state ---------------- */
 const DEFAULT_CATS = {
   income: { bn:["বিক্রয়","সার্ভিস আয়","অন্যান্য আয়"], en:["Sales","Service income","Other income"] },
-  expense: { bn:["পণ্য ক্রয়","দোকান ভাড়া","বিদ্যুৎ ও পানি","পরিবহন","বেতন","মার্কেটিং","মোবাইল/ইন্টারনেট","অন্যান্য খরচ"], en:["Purchase","Shop rent","Utilities","Transport","Salary","Marketing","Phone/Internet","Other expense"] }
+  expense: { bn:["পণ্য ক্রয়","দোকান ভাড়া","বিদ্যুৎ ও পানি","পরিবহন","বেতন","মার্কেটিং","মোবাইল/ইন্টারনেট","অন্যান্য খরচ"], en:["Purchase","Shop rent","Utilities","Transport","Salary","Marketing","Phone/Internet","Other expense"] },
+  capital: { bn:["মূলধন জমা","উত্তোলন"], en:["Capital in","Drawings"] }
 };
 
 function blankState(){
@@ -385,6 +395,22 @@ const liveProducts = () => S.products.filter(x=>!x.deleted);
 const byId = (arr,id) => arr.find(x=>x.id===id);
 
 function sum(list){ return list.reduce((a,b)=>a+num(b.amount),0); }
+function txnSign(x){
+  if(x.type === "income") return 1;
+  if(x.type === "expense") return -1;
+  if(x.type === "capital") return (x.dir === "out") ? -1 : 1;
+  return 0;
+}
+function cashBalance(from,to){
+  return liveTxns().filter(x=> (!from || x.date>=from) && (!to || x.date<=to))
+    .reduce((a,x)=> a + txnSign(x)*num(x.amount), 0);
+}
+function capitalTotals(from,to){
+  const list = liveTxns().filter(x=> (!from || x.date >= from) && (!to || x.date <= to) && x.type === "capital");
+  const inSum = sum(list.filter(x=> x.dir !== "out"));
+  const outSum = sum(list.filter(x=> x.dir === "out"));
+  return { inSum, outSum, net: inSum - outSum };
+}
 function txInRange(from,to,type){
   return liveTxns().filter(x => x.date >= from && x.date <= to && (!type || x.type===type));
 }
@@ -428,11 +454,16 @@ function dueTotals(){
   return { recv, pay };
 }
 function dueLabel(p, bal){
+  if(p.type === "owner"){
+    if(Math.abs(bal) < 0.005) return { text:t("paidUp"), cls:"pill in" };
+    return bal > 0 ? { text:t("capital"), cls:"pill in" } : { text:t("drawings"), cls:"pill out" };
+  }
   if(Math.abs(bal) < 0.005) return { text:t("paidUp"), cls:"pill in" };
   if(p.type === "customer") return bal>0 ? { text:t("receivable"), cls:"pill out" } : { text:t("advance"), cls:"pill in" };
   return bal>0 ? { text:t("payable"), cls:"pill out" } : { text:t("advance"), cls:"pill in" };
 }
 function kindLabel(ptype, kind){
+  if(ptype === "owner") return kind==="due" ? t("capitalIn") : t("drawings");
   if(ptype === "customer") return kind==="due" ? t("addDueCust") : t("recvPay");
   return kind==="due" ? t("addDueSup") : t("payOut");
 }
@@ -440,7 +471,8 @@ function stockValueAtSale(){ return liveProducts().reduce((a,p)=> a + qtyOf(p.id
 function catList(type){
   const lang = S.settings.lang === "bn" ? "bn" : "en";
   const saved = S.settings.cats && S.settings.cats[type];
-  const base = (saved && saved.length ? saved.slice() : DEFAULT_CATS[type][lang].slice());
+  const def = (DEFAULT_CATS[type] && DEFAULT_CATS[type][lang]) || [];
+  const base = (saved && saved.length ? saved.slice() : def.slice());
   liveTxns().filter(x=>x.type===type && x.category).forEach(x=>{ if(base.indexOf(x.category)<0) base.push(x.category); });
   return base;
 }
@@ -537,17 +569,21 @@ function badgeHTML(){
 }
 
 function txnItemHTML(x, compact){
+  const isCap = x.type === "capital";
   const isIn = x.type === "income";
-  const sign = isIn ? "+" : "−";
+  const sign = isCap ? (x.dir === "out" ? "−" : "+") : (isIn ? "+" : "−");
+  const amtCls = isCap ? (x.dir === "out" ? "neg" : "") : (isIn ? "pos" : "neg");
+  const icoCls = isCap ? "cap" : (isIn ? "in" : "out");
+  const iconTxt = isCap ? "৳" : (isIn ? "↓" : "↑");
   const pt = x.partyId ? byId(S.parties, x.partyId) : null;
   const pr = x.productId ? byId(S.products, x.productId) : null;
   const prodTxt = pr ? pr.name + (num(x.qty) ? " × " + nf(x.qty) + " " + (pr.unit||"") : "") : "";
   const sub = [fmtDate(x.date), prodTxt, pt ? pt.name : "", methodLabel(x.method), x.note].filter(Boolean).join(" · ");
   return '<button class="item" onclick="App.openTxn(\''+x.id+'\')">'
-    + '<div class="ico '+(isIn?"in":"out")+'">'+(isIn?"↓":"↑")+'</div>'
+    + '<div class="ico '+icoCls+'">'+iconTxt+'</div>'
     + '<div class="i-main"><div class="i-t">'+esc(x.category||t(x.type))+'</div>'
     + '<div class="i-s">'+esc(sub)+'</div></div>'
-    + '<div class="i-amt '+(isIn?"pos":"neg")+'">'+sign+esc(money(x.amount))+'</div>'
+    + '<div class="i-amt '+amtCls+'">'+sign+esc(money(x.amount))+'</div>'
     + '</button>';
 }
 
@@ -556,7 +592,8 @@ function viewDash(){
   const tIn = sum(txInRange(today,today,"income")), tOut = sum(txInRange(today,today,"expense"));
   const mIn = sum(txInRange(ms,today,"income")), mOut = sum(txInRange(ms,today,"expense"));
   const allIn = sum(liveTxns().filter(x=>x.type==="income")), allOut = sum(liveTxns().filter(x=>x.type==="expense"));
-  const bal = allIn - allOut;
+  const capAll = capitalTotals();
+  const bal = allIn - allOut + capAll.net;   // ক্যাশ ব্যালেন্স (মূলধনসহ)
   const low = liveProducts().filter(p=> qtyOf(p.id) <= num(p.minQty) && num(p.minQty) > 0).slice(0,4);
   const recent = liveTxns().slice().sort((a,b)=> (b.date+b.createdAt).localeCompare(a.date+a.createdAt)).slice(0,5);
 
@@ -567,7 +604,9 @@ function viewDash(){
     + '<div class="split">'
     + '<span>'+t("income")+': <b>'+esc(money(allIn))+'</b></span>'
     + '<span>'+t("expense")+': <b>'+esc(money(allOut))+'</b></span>'
-    + '<span>'+(bal>=0?t("profit"):t("profit"))+': <b>'+(bal>=0?"▲":"▼")+' '+esc(money(Math.abs(bal)))+'</b></span>'
+    + '<span>'+t("profit")+': <b>'+((allIn-allOut)>=0?"▲":"▼")+' '+esc(money(Math.abs(allIn-allOut)))+'</b></span>'
+    + (Math.abs(capAll.net) > 0.005 ? '<span>'+t("capital")+': <b>'+esc(money(capAll.net))+'</b></span>' : '')
+    + '</div></div>'
     + '</div></div>';
 
   h += '<div class="grid2">'
@@ -625,16 +664,20 @@ function viewTxn(){
   list.sort((a,b)=> (b.date+b.createdAt).localeCompare(a.date+a.createdAt));
 
   const inSum = sum(list.filter(x=>x.type==="income")), outSum = sum(list.filter(x=>x.type==="expense"));
+  const capList = list.filter(x=>x.type==="capital");
+  const capNet = sum(capList.filter(x=>x.dir!=="out")) - sum(capList.filter(x=>x.dir==="out"));
 
   let h = '<div class="chips">'
     + chip("today", t("today")) + chip("month", t("thisMonth")) + chip("all", t("all"))
     + '</div>';
   h += '<div class="chips">'
-    + chipT("all", t("all")) + chipT("income", t("income")) + chipT("expense", t("expense"))
+    + chipT("all", t("all")) + chipT("income", t("income")) + chipT("expense", t("expense")) + chipT("capital", t("capital"))
     + '</div>';
   h += '<div class="card" style="padding:12px 14px"><div class="row between" style="font-size:14.5px">'
     + '<span class="pos">'+t("totalIncome")+': <b>'+esc(money(inSum))+'</b></span>'
-    + '<span class="neg">'+t("totalExpense")+': <b>'+esc(money(outSum))+'</b></span></div></div>';
+    + '<span class="neg">'+t("totalExpense")+': <b>'+esc(money(outSum))+'</b></span>'
+    + (capList.length ? '<span style="color:var(--brand-dark)">'+t("capital")+': <b>'+esc(money(capNet))+'</b></span>' : '')
+    + '</div></div>';
 
   if(!list.length){
     h += '<div class="card empty">'+t("noData")+'</div>';
@@ -766,6 +809,7 @@ function viewParty(){
     + '<button class="chip '+(partyFilter==="all"?"on":"")+'" onclick="App.setPartyFilter(\'all\')">'+t("allParties")+'</button>'
     + '<button class="chip '+(partyFilter==="customer"?"on":"")+'" onclick="App.setPartyFilter(\'customer\')">'+t("customers")+'</button>'
     + '<button class="chip '+(partyFilter==="supplier"?"on":"")+'" onclick="App.setPartyFilter(\'supplier\')">'+t("suppliers")+'</button>'
+    + '<button class="chip '+(partyFilter==="owner"?"on":"")+'" onclick="App.setPartyFilter(\'owner\')">'+t("owner")+'</button>'
     + '</div>';
 
   if(!list.length){
@@ -804,11 +848,12 @@ function viewBalanceSheet(){
   const upto = x => String(x.date) <= asOf;
   const inc = sum(liveTxns().filter(x=>x.type==="income" && upto(x)));
   const exp = sum(liveTxns().filter(x=>x.type==="expense" && upto(x)));
-  const cash = inc - exp;
+  const cap = capitalTotals(null, asOf);
+  const cash = inc - exp + cap.net;     // ক্যাশ (মূলধন জমা/উত্তোলনসহ)
   const byMethod = {};
   liveTxns().filter(upto).forEach(x=>{
     const m = x.method || "other";
-    byMethod[m] = (byMethod[m]||0) + (x.type==="income" ? num(x.amount) : -num(x.amount));
+    byMethod[m] = (byMethod[m]||0) + txnSign(x)*num(x.amount);
   });
 
   let recv = 0, pay = 0, cAdv = 0, sAdv = 0;
@@ -818,7 +863,8 @@ function viewBalanceSheet(){
     if(Math.abs(b) < 0.005) return;
     partyRows.push({p, b});
     if(p.type === "customer"){ if(b > 0) recv += b; else cAdv += -b; }
-    else { if(b > 0) pay += b; else sAdv += -b; }
+    else if(p.type === "supplier"){ if(b > 0) pay += b; else sAdv += -b; }
+    // owner (মালিক): মূলধন আলাদা ভাবে হিসাব হয় — দায়/পাওনায় ধরা হয় না
   });
   partyRows.sort((a,b)=> Math.abs(b.b) - Math.abs(a.b));
 
@@ -853,7 +899,9 @@ function viewBalanceSheet(){
     + kv(t("accountsPayable"), pay, "neg")
     + (cAdv > 0.005 ? kv(t("customerAdvance"), cAdv, "neg") : "")
     + '<div class="h" style="margin-top:14px">'+t("equity")+'</div>'
-    + kv(t("netProfitAsOf"), equity, equity>=0?"pos":"neg")
+    + kv(t("capitalTotal"), cap.net, cap.net>=0?"pos":"neg")
+    + kv(t("retained"), inc - exp, (inc-exp)>=0?"pos":"neg")
+    + (Math.abs(equity - cap.net - (inc-exp)) > 0.005 ? kv(t("adjustLine"), equity - cap.net - (inc-exp), (equity - cap.net - (inc-exp))>=0?"pos":"neg") : "")
     + '<div class="kv" style="border-top:1px solid var(--line);margin-top:6px;font-size:16px"><span><b>'+t("totalLiabEquity")+'</b></span><b>'+esc(money(liab + equity))+'</b></div>'
     + '<div class="mini" style="margin-top:8px">'+esc(t("balanceSheetHelp"))+' · '
     + (Math.abs(diff) < 0.01 ? '✅ '+esc(money(Math.abs(diff))) : '⚠️ '+esc(money(diff)))+'</div></div>';
@@ -893,6 +941,15 @@ function viewRep(){
     + '</div>';
   h += '<div class="card" style="margin-top:12px"><div class="row between"><div class="h" style="margin:0">'+t("net")+'</div>'
     + '<span class="pill '+(net>=0?"in":"out")+'">'+(net>=0?"▲":"▼")+' '+esc(money(Math.abs(net)))+'</span></div></div>';
+
+  const cap = capitalTotals(from, to);
+  if(Math.abs(cap.net) > 0.005 || cap.inSum > 0 || cap.outSum > 0){
+    h += '<div class="card"><div class="h">'+t("capital")+'</div>'
+      + '<div class="kv"><span>'+t("capitalIn")+'</span><b class="pos">'+esc(money(cap.inSum))+'</b></div>'
+      + '<div class="kv"><span>'+t("drawings")+'</span><b class="neg">'+esc(money(cap.outSum))+'</b></div>'
+      + '<div class="kv" style="font-size:15px"><span><b>'+t("capitalNet")+'</b></span><b>'+esc(money(cap.net))+'</b></div>'
+      + '<div class="mini">'+esc(t("capitalHelp"))+'</div></div>';
+  }
 
   const series = monthlySeries(6);
   h += '<div class="card"><div class="h" style="margin-bottom:4px">'+t("monthlyChart")+'</div>'
@@ -1018,7 +1075,7 @@ function closeSheet(){
 function partySelectHTML(sel){
   const list = liveParties();
   if(!list.length) return '';
-  return '<div class="field"><label>'+t("partyOptional")+'</label>'
+  return '<div class="field"><label id="partyLabel">'+t("partyOptional")+'</label>'
     + '<select id="fParty" onchange="App.partyHint()">'
     + '<option value="">'+esc(t("noneParty"))+'</option>'
     + list.map(p=>'<option value="'+p.id+'"'+(p.id===sel?" selected":"")+'>'+esc(p.name)+' · '+esc(t(p.type))+'</option>').join("")
@@ -1036,6 +1093,8 @@ function partyHint(){
 /* আয়/ব্যয় এন্ট্রি ↔ পার্টি লেজার সংযোগ (settle = বাকি কমে) */
 function linkTxnToParty(txn, partyId){
   const now = new Date().toISOString();
+  // মূলধন: জমা => owner ব্যালেন্স বাড়ে (due), উত্তোলন => কমে (settle)
+  const kind = (txn.type === "capital") ? ((txn.dir === "out") ? "settle" : "due") : "settle";
   const mirrors = S.partyEntries.filter(e=>e.txnId === txn.id && !e.deleted);
   if(!partyId){
     mirrors.forEach(e=>{ e.deleted = 1; e.updatedAt = now; e.dirty = 1; });
@@ -1043,11 +1102,11 @@ function linkTxnToParty(txn, partyId){
   }
   if(mirrors.length){
     const e = mirrors[0];
-    Object.assign(e, { partyId, kind:"settle", amount:txn.amount, date:txn.date, method:txn.method,
+    Object.assign(e, { partyId, kind, amount:txn.amount, date:txn.date, method:txn.method,
       note: txn.note || e.note || "", updatedAt: now, dirty: 1 });
     mirrors.slice(1).forEach(x=>{ x.deleted = 1; x.updatedAt = now; x.dirty = 1; });
   } else {
-    S.partyEntries.push({ id:uid(), partyId, kind:"settle", amount:txn.amount, date:txn.date,
+    S.partyEntries.push({ id:uid(), partyId, kind, amount:txn.amount, date:txn.date,
       method:txn.method, note: txn.note || "", txnId: txn.id, createdAt: now, updatedAt: now, dirty:1, deleted:0 });
   }
 }
@@ -1114,11 +1173,18 @@ function openTxn(id, presetType){
   const type = editing ? editing.type : (presetType || "income");
   const cats = catList(type);
   const body = ''
-    + '<div class="seg '+(type==="income"?"inc":"exp")+'" id="segType">'
+    + '<div class="seg '+(type==="income"?"inc":(type==="expense"?"exp":""))+'" id="segType">'
     + '<button type="button" data-t="income" class="'+(type==="income"?"on":"")+'" onclick="App.pickType(\'income\')">'+t("income")+'</button>'
     + '<button type="button" data-t="expense" class="'+(type==="expense"?"on":"")+'" onclick="App.pickType(\'expense\')">'+t("expense")+'</button>'
+    + '<button type="button" data-t="capital" class="'+(type==="capital"?"on":"")+'" onclick="App.pickType(\'capital\')">'+t("capital")+'</button>'
     + '</div>'
     + '<input type="hidden" id="fType" value="'+type+'">'
+    + '<div id="dirBox" style="'+(type==="capital"?"":"display:none;")+'margin-top:12px">'
+    + '<div class="seg" id="segDir">'
+    + '<button type="button" data-d="in" class="'+((editing&&editing.dir==="out")?"":"on")+'" onclick="App.pickDir(\'in\')">'+t("capitalIn")+'</button>'
+    + '<button type="button" data-d="out" class="'+((editing&&editing.dir==="out")?"on":"")+'" onclick="App.pickDir(\'out\')">'+t("drawings")+'</button>'
+    + '</div><input type="hidden" id="fDir" value="'+((editing&&editing.dir==="out")?"out":"in")+'">'
+    + '<div class="mini" style="margin-top:6px">'+esc(t("capitalHelp"))+'</div></div>'
     + '<div class="field" style="margin-top:12px"><label>'+t("amount")+'</label>'
     + '<input class="amt-in" id="fAmount" inputmode="decimal" placeholder="0" value="'+(editing? editing.amount : "")+'"></div>'
     + '<div class="field"><label>'+t("category")+'</label>'
@@ -1133,7 +1199,9 @@ function openTxn(id, presetType){
     + '<div class="field"><label>'+t("method")+'</label><select id="fMethod">'
       + ["cash","bkash","bank","other"].map(m=>'<option value="'+m+'"'+((editing? editing.method : "cash")===m?" selected":"")+'>'+t(m)+'</option>').join("")
       + '</select></div></div>'
+    + '<div id="prodWrap" style="'+(type==="capital"?"display:none":"")+'">'
     + productSelectHTML(editing ? (editing.productId||"") : "", editing ? (editing.qty||"") : "")
+    + '</div>' 
     + partySelectHTML(editing ? (editing.partyId||"") : "")
     + '<input type="hidden" id="fTxnId" value="'+(editing? editing.id : "")+'">'
     + '<div class="field"><label>'+t("note")+'</label><input id="fNote" value="'+esc(editing? editing.note : "")+'"></div>';
@@ -1143,16 +1211,42 @@ function openTxn(id, presetType){
     + '<button class="btn" onclick="App.saveTxn(\''+(editing?editing.id:"")+'\')">'+t("save")+'</button></div>'
     + (editing? '<div style="margin-top:10px"><button class="btn danger" onclick="App.deleteTxn(\''+editing.id+'\')">'+t("delete")+'</button></div>' : '');
   openSheet(editing? t("editTxn") : t("addTxn"), body, footer);
-  setTimeout(()=>{ const a = $("#fAmount"); if(a) a.focus(); partyHint(); productPick(); }, 120);
+  setTimeout(()=>{
+    const a = $("#fAmount"); if(a) a.focus();
+    const tp = $("#fType") ? $("#fType").value : "income";
+    const pl = $("#partyLabel"); if(pl) pl.textContent = (tp === "capital") ? t("owner") : t("partyOptional");
+    partyHint(); productPick(); autoPickOwner();
+  }, 120);
+}
+function autoPickOwner(){
+  const ps = $("#fParty");
+  const type = $("#fType") ? $("#fType").value : "";
+  if(!ps || type !== "capital" || ps.value) return;
+  const owner = liveParties().filter(p=>p.type === "owner")[0];
+  if(owner){ ps.value = owner.id; partyHint(); }
+}
+function pickDir(dir){
+  const el = $("#fDir"); if(el) el.value = dir;
+  const seg = $("#segDir");
+  if(seg) seg.querySelectorAll("button").forEach(b=> b.classList.toggle("on", b.dataset.d === dir));
+  const ci = $("#fCat");
+  if(ci) ci.value = dir === "out" ? t("drawings") : t("capitalIn");
 }
 function pickType(type){
   $("#fType").value = type;
   const seg = $("#segType");
-  seg.className = "seg " + (type==="income"?"inc":"exp");
+  seg.className = "seg " + (type==="income"?"inc":(type==="expense"?"exp":""));
   seg.querySelectorAll("button").forEach(b=> b.classList.toggle("on", b.dataset.t === type));
   const cats = catList(type);
   const dl = $("#catList"); if(dl) dl.innerHTML = cats.map(c=>'<option value="'+esc(c)+'">').join("");
   const ci = $("#fCat"); if(ci && cats[0]) ci.value = cats[0];
+  const dirBox = $("#dirBox"); if(dirBox) dirBox.style.display = (type==="capital") ? "block" : "none";
+  const prodWrap = $("#prodWrap"); if(prodWrap) prodWrap.style.display = (type==="capital") ? "none" : "block";
+  const pl = $("#partyLabel"); if(pl) pl.textContent = (type==="capital") ? t("owner") : t("partyOptional");
+  if(type === "capital"){
+    pickDir($("#fDir") ? $("#fDir").value : "in");
+    autoPickOwner();
+  }
   const lbl = $("#prodLabel");
   if(lbl) lbl.textContent = (type === "income") ? t("productForSale") : t("productForBuy");
   const ql = $("#prodQtyLabel");
@@ -1161,6 +1255,7 @@ function pickType(type){
 }
 function saveTxn(id){
   const type = $("#fType").value || "income";
+  const dir = ($("#fDir") && type === "capital") ? $("#fDir").value : "";
   const amount = num($("#fAmount").value);
   const category = ($("#fCat").value||"").trim() || (type==="income"?t("income"):t("expense"));
   const date = $("#fDate").value || todayISO();
@@ -1173,13 +1268,13 @@ function saveTxn(id){
   let txn;
   if(id){
     txn = byId(S.txns,id);
-    Object.assign(txn, {type,amount,category,date,method,note,partyId,updatedAt:now,dirty:1});
+    Object.assign(txn, {type,dir,amount,category,date,method,note,partyId,updatedAt:now,dirty:1});
   } else {
-    txn = {id:uid(), type,amount,category,date,method,note,partyId,createdAt:now,updatedAt:now,dirty:1,deleted:0};
+    txn = {id:uid(), type,dir,amount,category,date,method,note,partyId,createdAt:now,updatedAt:now,dirty:1,deleted:0};
     S.txns.push(txn);
   }
   // ---------- পণ্য ↔ স্টক সংযোগ ----------
-  const prodSel = $("#fProduct");
+  const prodSel = (type === "capital") ? null : $("#fProduct");
   const productId = prodSel ? prodSel.value : "";
   const qty = num($("#fQty") ? $("#fQty").value : 0);
   if(productId){
@@ -1385,6 +1480,7 @@ function openParty(id){
     extra = '<div class="card" style="box-shadow:none;background:#f8fafc;margin-bottom:12px">'
       + '<div class="kv"><span>'+t("balance")+'</span><b class="'+(bal>0.005?"neg":"pos")+'">'+esc(money(Math.abs(bal)))+'</b></div>'
       + '<div class="kv"><span>'+t("type")+'</span><b>'+esc(t(p.type))+' <span class="'+lb.cls+'">'+esc(lb.text)+'</span></b></div></div>'
+      + (p.type === "owner" ? '<div class="mini" style="margin:4px 0 8px">'+esc(t("capitalHelp"))+'</div>' : '')
       + '<div class="btnrow" style="margin-bottom:8px">'
       + '<button class="btn soft" onclick="App.closeSheet();App.openPartyEntry(\''+p.id+'\',\'due\')">'+esc(kindLabel(p.type,"due"))+'</button>'
       + '<button class="btn soft" onclick="App.closeSheet();App.openPartyEntry(\''+p.id+'\',\'settle\')">'+esc(kindLabel(p.type,"settle"))+'</button></div>'
@@ -1408,10 +1504,12 @@ function openParty(id){
   }
 
   const body = extra
-    + '<div class="seg '+(ptype==="customer"?"inc":"exp")+'" id="segPType">'
+    + '<div class="seg '+(ptype==="customer"?"inc":(ptype==="supplier"?"exp":""))+'" id="segPType">'
     + '<button type="button" data-p="customer" class="'+(ptype==="customer"?"on":"")+'" onclick="App.pickPartyType(\'customer\')">'+t("customer")+'</button>'
     + '<button type="button" data-p="supplier" class="'+(ptype==="supplier"?"on":"")+'" onclick="App.pickPartyType(\'supplier\')">'+t("supplier")+'</button>'
+    + '<button type="button" data-p="owner" class="'+(ptype==="owner"?"on":"")+'" onclick="App.pickPartyType(\'owner\')">'+t("owner")+'</button>'
     + '</div><input type="hidden" id="pPartyType" value="'+ptype+'">'
+    + (ptype==="owner" ? '<div class="mini" style="margin-top:6px">'+esc(t("capitalHelp"))+'</div>' : '')
     + '<div class="field" style="margin-top:12px"><label>'+t("partyName")+'</label><input id="ptName" value="'+esc(p?p.name:"")+'"></div>'
     + '<div class="grid2">'
     + '<div class="field"><label>'+t("phone")+'</label><input id="ptPhone" inputmode="tel" value="'+esc(p?p.phone:"")+'"></div>'
@@ -1482,7 +1580,14 @@ function savePartyEntry(pid, kind){
   const withCash = $("#eCash") ? $("#eCash").checked : false;
   const entry = { id:uid(), partyId:pid, kind, amount, date, method, note, createdAt:now, updatedAt:now, dirty:1, deleted:0 };
 
-  if(withCash){
+  if(withCash && p.type === "owner"){
+    const txn = { id:uid(), type:"capital", dir: kind==="due" ? "in" : "out", amount, date, method,
+      category: kind==="due" ? t("capitalIn") : t("drawings"),
+      note: p.name + (note ? " · "+note : ""), partyId: pid,
+      createdAt:now, updatedAt:now, dirty:1, deleted:0 };
+    S.txns.push(txn);
+    entry.txnId = txn.id;
+  } else if(withCash){
     const isIncome = (p.type === "customer");  // customer pays us = income; we pay supplier = expense
     const txn = { id:uid(), type: isIncome ? "income" : "expense", amount, date, method,
       category: isIncome ? t("dueRecvCat") : t("duePayCat"),
@@ -1711,7 +1816,7 @@ render();
 if(S.settings.url && navigator.onLine) setTimeout(()=> syncNow(true), 1200);
 
 window.App = {
-  openTxn, pickType, saveTxn, deleteTxn, openProduct, saveProduct, deleteProduct,
+  openTxn, pickType, pickDir, autoPickOwner, saveTxn, deleteTxn, openProduct, saveProduct, deleteProduct,
   openMove, pickMove, saveMove, closeSheet, closeIfMask, syncNow, setSetting,
   setTxnFilter, setTxnType, setRange, quickRange, go, searchStock, clearAll,
   exportTxnCsv, exportStockCsv, exportPartyCsv, backup, restore, install, testConn,
